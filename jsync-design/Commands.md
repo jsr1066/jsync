@@ -118,8 +118,11 @@ The server will sent these messages repeatedly until all data has been sent
 | file=\<relative-path\> | Mandatory |
 | total_size=\<size\>    | Mandatory |
 | chunk_size=\<size\>    | Mandatory |
+| mtime=\<mtime\>        | Mandatory. Same on every chunk; lets the receiver open the file on the first one |
+| permission=\<perm\>    | Mandatory. As mtime |
+| hash=\<hash\>          | Only on the final chunk, the one that completes the file |
 | status=continue        | Mandatory |
-Chunk data immediatly follows this message
+Chunk data immediatly follows this message. An empty file is sent as one chunk with chunk_size=0 (carrying the hash); otherwise no empty chunk is sent.
 
 ## Response
 | kv                     | Notes     |
@@ -128,6 +131,8 @@ Chunk data immediatly follows this message
 | directory=\<path\>     | Mandatory |
 | file=\<relative-path\> | Mandatory |
 | hash=\<hash\>          | Mandatory if status\=\=complete |
+| mtime=\<mtime\>        | Mandatory if status\=\=complete. Client applies it to the written file |
+| permission=\<perm\>    | Mandatory if status\=\=complete. Applied like mtime |
 | status=\<complete\|fail\>    | Mandatory |
 | test=\<text\>        | Optional, error text |
 
@@ -141,6 +146,9 @@ This is a request to transfer a file from the client to the server.
 |directory=\<path\>|Mandatory|
 |file=\<relative-path\>|Mandatory|
 |hash=\<hash\> | Mandatory|
+|total_size=\<size\> | Mandatory. Size of the file to be sent; the server rejects more data than this|
+|mtime=\<mtime\> | Mandatory. Applied to the file once the hash verifies|
+|permission=\<perm\> | Mandatory. Applied with mtime; setuid/setgid/sticky bits are ignored|
 
 ## data
 See READ for the data chunk

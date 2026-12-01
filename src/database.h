@@ -1,10 +1,12 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "structs.h"
 
 struct sqlite3;
+struct sqlite3_stmt;
 
 namespace jsync_ns
 {
@@ -27,6 +29,35 @@ namespace jsync_ns
         // if initialization fails the new file is removed.
         ExpectBool create(const std::string& path, const std::string& ssh_connect);
 
+        // Adds a file or directory to be synchronized to the sync table.
+        // client_path must exist locally; sync.directory is set from whether
+        // it is a directory or a regular file. excludes are regexes of files
+        // to skip, only allowed for a directory; each must compile and not
+        // contain the wire separators. Fails if client_path is neither, does
+        // not exist, or is already in the table.
+        ExpectBool add(const std::string& client_path, const std::string& server_path,
+                       const std::vector<std::string>& excludes = {});
+
+        // Replaces the excludes of the directory client_path in the sync table
+        // (validated as in add()) and deletes the files rows that the new
+        // excludes match, in one transaction, so that excluded files are not
+        // mistaken for deleted ones. Fails if client_path is not a directory
+        // in the sync table.
+        ExpectBool set_excludes(const std::string& client_path, const std::vector<std::string>& excludes);
+
+        // Returns every row of the sync table, ordered by client_path.
+        ExpectSyncItems sync_items();
+
+        // Returns the stored metadata of every file in the directory
+        // client_path (a sync item with directory true), ordered by rpath.
+        ExpectFileRecords files_in(const std::string& client_path);
+
+        // Writes records to the files table for the directory client_path, in
+        // one transaction: a record whose rpath is already stored replaces it,
+        // others are inserted. An empty hash is stored as NULL. Files not in
+        // records are left alone. Nothing is written if any record fails.
+        ExpectBool put_files(const std::string& client_path, const std::vector<FileRecord>& records);
+
         bool is_open() const;
 
         // Closes the connection; does nothing if not open.
@@ -45,6 +76,9 @@ namespace jsync_ns
 
         // Inserts or replaces a row in settings.
         ExpectBool set_setting(const std::string& key, const std::string& value);
+
+        // Binds text to parameter idx of stmt.
+        static int bind_text(sqlite3_stmt* stmt, int idx, const std::string& value);
 
         sqlite3* db_ = nullptr;
         std::string path_;
