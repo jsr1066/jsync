@@ -3,3 +3,4 @@ build/
 *.swp
 .cache/
 jsync-design/.obsidian/workspace.json
+jsync-design/.trash/
