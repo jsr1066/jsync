@@ -2,3 +2,4 @@ build/
 .DS_Store
 *.swp
 .cache/
+jsync-design/.obsidian/workspace.json
