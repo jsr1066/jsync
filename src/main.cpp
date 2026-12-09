@@ -29,13 +29,15 @@ namespace
     {
         std::fprintf(stderr,
                      "usage: %s create <path-to-database> <ssh-connect>\n"
+                     "       %s add <path-to-database> <local-path> <remote-path>\n"
                      "       %s info <path-to-database>\n"
                      "       %s [--server]\n"
                      "  create     create the SQLite database; ssh-connect is the remote user@host\n"
+                     "  add        add a file or directory (full pathnames) to be synced\n"
                      "  info       show the settings and sync tables of the database\n"
                      "  --server   run as the server (stdin/stdout carry the protocol)\n"
                      "             without it, connect to %s as a client\n",
-                     prog, prog, prog, DEFAULT_HOST);
+                     prog, prog, prog, prog, DEFAULT_HOST);
     }
 
     // jsync create <path-to-database> <ssh-connect>
@@ -54,6 +56,50 @@ namespace
             return 1;
         }
         std::printf("created database %s\n", path.c_str());
+        return 0;
+    }
+
+    // Drops trailing slashes, but leaves "/" alone.
+    std::string strip_trailing_slash(std::string p)
+    {
+        while (p.size() > 1 && p.back() == '/')
+        {
+            p.pop_back();
+        }
+        return p;
+    }
+
+    // jsync add <path-to-database> <local-path> <remote-path>
+    int cmd_add(int argc, char** argv)
+    {
+        if (argc != 3)
+        {
+            std::fprintf(stderr, "usage: jsync add <path-to-database> <local-path> <remote-path>\n");
+            return 2;
+        }
+        const std::string path = argv[0];
+        const std::string local = strip_trailing_slash(argv[1]);
+        const std::string remote = strip_trailing_slash(argv[2]);
+        if (local.empty() || local[0] != '/' || remote.empty() || remote[0] != '/')
+        {
+            std::fprintf(stderr, "jsync add: local-path and remote-path must be full pathnames\n");
+            return 2;
+        }
+
+        Database db;
+        if (auto r = db.open(path); !r)
+        {
+            std::fprintf(stderr, "jsync add: %s: %s\n", path.c_str(), r.error().err.c_str());
+            return 1;
+        }
+        if (auto r = db.add(local, remote); !r)
+        {
+            std::fprintf(stderr, "jsync add: %s\n", r.error().err.c_str());
+            return 1;
+        }
+        // Database::add has accepted it, so it is a directory or a regular file.
+        std::printf("added %s %s = %s\n", std::filesystem::is_directory(local) ? "directory" : "file",
+                    local.c_str(), remote.c_str());
         return 0;
     }
 
@@ -440,6 +486,10 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "create") == 0)
     {
         return cmd_create(argc - 2, argv + 2);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "add") == 0)
+    {
+        return cmd_add(argc - 2, argv + 2);
     }
     if (argc > 1 && std::strcmp(argv[1], "info") == 0)
     {
