@@ -52,6 +52,13 @@ namespace jsync_ns
     // status=fail with text if non-empty.
     ExpectBool convertToWire(const ReadResponse&, std::vector<uint8_t>& out);
 
+    // Builds a REQ-META: directory and file, both mandatory.
+    ExpectBool convertToWire(const MetaRequest&, std::vector<uint8_t>& out);
+
+    // Builds an RSP-META: status=complete with hash, mtime, permission and size,
+    // or status=fail with text if non-empty.
+    ExpectBool convertToWire(const MetaResponse&, std::vector<uint8_t>& out);
+
     // Builds the final RSP-SCAN (status=complete|fail, text if non-empty).
     ExpectBool convertToWire(const ScanResponse&, std::vector<uint8_t>& out);
 
@@ -85,4 +92,11 @@ namespace jsync_ns
 
     // RSP-READ: directory, file, status; hash, mtime, permission also when complete.
     ExpectBool convertFromWire(const KeyValues&, ReadResponse&);
+
+    // REQ-META: directory, file.
+    ExpectBool convertFromWire(const KeyValues&, MetaRequest&);
+
+    // RSP-META: directory, file, status; hash, mtime, permission, size also when
+    // complete; text optional.
+    ExpectBool convertFromWire(const KeyValues&, MetaResponse&);
 }

@@ -678,6 +678,89 @@ namespace jsync_ns
         return true;
     }
 
+    ExpectBool Peer::meta_file(const std::string& server_dir, const std::string& rpath, MetaResponse& out)
+    {
+        static constexpr char NAME[] = "meta_file";
+        std::vector<uint8_t> wire;
+        if (auto r = convertToWire(MetaRequest{server_dir, rpath}, wire); !r)
+        {
+            return r;
+        }
+        if (auto r = send(wire.data(), wire.size()); !r)
+        {
+            return r;
+        }
+
+        std::string command;
+        std::map<std::string, std::string> kv;
+        std::vector<uint8_t> data;
+        if (auto r = read_command(*this, command, kv, data); !r)
+        {
+            return r;
+        }
+        if (command != "RSP-META")
+        {
+            return fail(NAME, "unexpected response to REQ-META: " + command, EPROTO);
+        }
+        MetaResponse rsp;
+        if (auto r = convertFromWire(kv, rsp); !r)
+        {
+            return r;
+        }
+        if (rsp.directory != server_dir || rsp.rpath != rpath)
+        {
+            return fail(NAME, "RSP-META for " + rsp.rpath + " while asking for " + rpath, EPROTO);
+        }
+        out = std::move(rsp);
+        if (out.status != "complete")
+        {
+            return fail(NAME, "server could not stat " + rpath + ": " + out.text, EIO);
+        }
+        return true;
+    }
+
+    ExpectBool Peer::handle_meta(const std::map<std::string, std::string>& kv)
+    {
+        MetaResponse rsp;
+        MetaRequest req;
+        if (auto r = convertFromWire(kv, req); !r)
+        {
+            // Echo whatever names were sent so the client can match the reply.
+            auto dir = kv.find("directory");
+            auto file = kv.find("file");
+            req.directory = dir == kv.end() ? "" : dir->second;
+            req.rpath = file == kv.end() ? "" : file->second;
+            rsp.status = "fail";
+            rsp.text = flatten(r.error().err);
+        }
+        else
+        {
+            FileOps ops;
+            if (auto m = ops.meta(req.directory, req.rpath, rsp); !m)
+            {
+                rsp = MetaResponse{};
+                rsp.status = "fail";
+                rsp.text = flatten(m.error().err);
+            }
+        }
+        rsp.directory = req.directory;
+        rsp.rpath = req.rpath;
+
+        std::vector<uint8_t> wire;
+        if (auto r = convertToWire(rsp, wire); !r)
+        {
+            // e.g. a path that can't go on the wire; report that instead.
+            MetaResponse failed;
+            failed.status = "fail";
+            failed.text = flatten(r.error().err);
+            if (auto r2 = convertToWire(failed, wire); !r2)
+            {
+                return r2;
+            }
+        }
+        return send(wire.data(), wire.size());
+    }
+
     ExpectBool Peer::handle_read(const std::map<std::string, std::string>& kv)
     {
         auto respond_fail = [&](const std::string& directory, const std::string& rpath, const std::string& text) -> ExpectBool

@@ -15,6 +15,12 @@ namespace jsync_ns
         // Computes the SHA-1 of directory/rpath; hash receives 40 lowercase hex chars.
         ExpectBool hash(const std::string& directory, const std::string& rpath, std::string& hash);
 
+        // Fills the metadata of directory/rpath: size, mtime, permission and the
+        // SHA-1, all taken from one open of the file. out.directory and out.rpath
+        // are set; out.status and out.text are left untouched. An error is
+        // returned if the file can't be read or changes size while being hashed.
+        ExpectBool meta(const std::string& directory, const std::string& rpath, MetaResponse& out);
+
         // Opens directory/rpath for reading. The returned context owns the fd
         // and closes it when destroyed.
         ExpectIOContext ropen(const std::string& directory, const std::string& rpath);

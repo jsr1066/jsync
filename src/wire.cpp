@@ -353,6 +353,71 @@ namespace jsync_ns
         return frame(body, out);
     }
 
+    ExpectBool convertToWire(const MetaRequest& req, std::vector<uint8_t>& out)
+    {
+        std::string body;
+        for (auto r : {
+                 append_kv(body, "cmd", "REQ-META"),
+                 append_kv(body, "directory", req.directory),
+                 append_kv(body, "file", req.rpath),
+             })
+        {
+            if (!r)
+            {
+                return r;
+            }
+        }
+        return frame(body, out);
+    }
+
+    ExpectBool convertToWire(const MetaResponse& rsp, std::vector<uint8_t>& out)
+    {
+        if (rsp.status != "complete" && rsp.status != "fail")
+        {
+            return fail("RSP-META: bad status: " + rsp.status, EINVAL);
+        }
+        const bool ok = rsp.status == "complete";
+        std::string body;
+        for (auto r : {
+                 append_kv(body, "cmd", "RSP-META"),
+                 append_kv(body, "directory", rsp.directory),
+                 append_kv(body, "file", rsp.rpath),
+             })
+        {
+            if (!r)
+            {
+                return r;
+            }
+        }
+        if (ok)
+        {
+            for (auto r : {
+                     append_kv(body, "hash", rsp.hash),
+                     append_kv(body, "mtime", std::to_string(static_cast<long long>(rsp.mtime))),
+                     append_kv(body, "permission", std::to_string(rsp.permission)),
+                     append_kv(body, "size", std::to_string(rsp.size)),
+                 })
+            {
+                if (!r)
+                {
+                    return r;
+                }
+            }
+        }
+        if (auto r = append_kv(body, "status", rsp.status); !r)
+        {
+            return r;
+        }
+        if (!rsp.text.empty())
+        {
+            if (auto r = append_kv(body, "text", rsp.text); !r)
+            {
+                return r;
+            }
+        }
+        return frame(body, out);
+    }
+
     ExpectBool convertToWire(const ScanResponse& rsp, std::vector<uint8_t>& out)
     {
         std::string body;
@@ -474,6 +539,53 @@ namespace jsync_ns
             if (!is_sha1_hex(*hash))
             {
                 return fail("RSP-READ: bad hash: " + *hash, EPROTO);
+            }
+            rsp.hash = *hash;
+        }
+        out = std::move(rsp);
+        return true;
+    }
+
+    ExpectBool convertFromWire(const KeyValues& kv, MetaRequest& out)
+    {
+        std::string err;
+        const std::string* dir = need(kv, "directory", err);
+        const std::string* file = dir ? need(kv, "file", err) : nullptr;
+        if (!file)
+        {
+            return fail("REQ-META: " + err, EPROTO);
+        }
+        out.directory = *dir;
+        out.rpath = *file;
+        return true;
+    }
+
+    ExpectBool convertFromWire(const KeyValues& kv, MetaResponse& out)
+    {
+        std::string err;
+        MetaResponse rsp;
+        bool ok = false;
+        const std::string* dir = need(kv, "directory", err);
+        const std::string* file = dir ? need(kv, "file", err) : nullptr;
+        if (!file || !get_status(kv, ok, err))
+        {
+            return fail("RSP-META: " + err, EPROTO);
+        }
+        rsp.directory = *dir;
+        rsp.rpath = *file;
+        rsp.status = ok ? "complete" : "fail";
+        rsp.text = optional(kv, "text");
+        if (ok)
+        {
+            const std::string* hash = need(kv, "hash", err);
+            if (!hash || !get_mtime(kv, rsp.mtime, err) || !get_permission(kv, rsp.permission, err)
+                || !get_size(kv, "size", rsp.size, err))
+            {
+                return fail("RSP-META: " + err, EPROTO);
+            }
+            if (!is_sha1_hex(*hash))
+            {
+                return fail("RSP-META: bad hash: " + *hash, EPROTO);
             }
             rsp.hash = *hash;
         }

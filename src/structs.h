@@ -104,16 +104,17 @@ namespace jsync_ns
         std::string rpath;
     };
 
-    // File Meta data response
+    // File Meta data response. status is "complete" or "fail"; hash, mtime,
+    // permission and size are only sent when complete, text only on fail.
     struct MetaResponse
     {
         std::string directory;
         std::string rpath;
         std::string hash;
-        time_t mtime;
-        int permission;
-        size_t size;
-        std::string status;
+        time_t mtime = 0;
+        int permission = 0;
+        size_t size = 0;
+        std::string status = "complete";
         std::string text;
     };
 

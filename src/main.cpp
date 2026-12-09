@@ -238,6 +238,13 @@ namespace
                     return 1;
                 }
             }
+            else if (command == "REQ-META")
+            {
+                if (!peer.handle_meta(kv))
+                {
+                    return 1;
+                }
+            }
             else if (command == "REQ-READ")
             {
                 if (!peer.handle_read(kv))

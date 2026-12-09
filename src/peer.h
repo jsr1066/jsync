@@ -59,6 +59,18 @@ namespace jsync_ns
         // does not (the server is left waiting for data).
         ExpectBool write_file(const std::string& local_dir, const std::string& server_dir, const std::string& rpath);
 
+        // Client side: fetches the metadata (hash, mtime, permission, size) of
+        // server_dir/rpath with REQ-META/RSP-META into out. A failure reported by
+        // the server (RSP-META status=fail) is returned as an error, with out
+        // holding the response, and leaves the connection usable; any other error
+        // means the connection should be closed.
+        ExpectBool meta_file(const std::string& server_dir, const std::string& rpath, MetaResponse& out);
+
+        // Server side: answers a REQ-META with RSP-META. A request that cannot be
+        // satisfied is answered with status=fail and counts as handled; an error
+        // is returned only if the connection itself fails.
+        ExpectBool handle_meta(const std::map<std::string, std::string>& kv);
+
         // Server side: answers a REQ-READ whose key/value pairs read_command
         // returned, sending DATA-CHUNKs then RSP-READ. A request that cannot be
         // satisfied is answered with RSP-READ status=fail and counts as handled;

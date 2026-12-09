@@ -65,7 +65,10 @@ static void serve(Peer& p)
         {
             return;
         }
-        if (command == "REQ-READ" ? !p.handle_read(kv) : command == "REQ-WRITE" ? !p.handle_write(kv) : true)
+        if (command == "REQ-READ" ? !p.handle_read(kv)
+            : command == "REQ-WRITE" ? !p.handle_write(kv)
+            : command == "REQ-META" ? !p.handle_meta(kv)
+            : true)
         {
             return;
         }
@@ -140,6 +143,26 @@ int main()
     CHECK(!c.write_file(client.string(), server.string(), "nope").has_value());
     CHECK(c.read_file(server.string(), client.string(), "one").has_value());
     CHECK(is_file(client / "one", make_data(MAX_CHUNK), 1700000001, 0644));
+
+    // META: metadata of a server file, matching what FileOps computes locally.
+    {
+        MetaResponse m;
+        CHECK(c.meta_file(server.string(), "sub/big", m).has_value());
+        std::string expected;
+        CHECK(FileOps().hash(server.string(), "sub/big", expected).has_value());
+        CHECK(m.status == "complete" && m.directory == server.string() && m.rpath == "sub/big");
+        CHECK(m.hash == expected && m.size == big.size() && m.mtime == 1700000000 && m.permission == 0640);
+
+        CHECK(c.meta_file(server.string(), "empty_down", m).has_value());
+        CHECK(m.size == 0 && m.hash == "da39a3ee5e6b4b0d3255bfef95601890afd80709" && m.mtime == 1700000004);
+
+        // Failures are reported and leave the connection usable.
+        CHECK(!c.meta_file(server.string(), "missing", m).has_value());
+        CHECK(m.status == "fail" && !m.text.empty() && m.hash.empty());
+        CHECK(!c.meta_file(server.string(), "../etc", m).has_value());
+        CHECK(!c.meta_file(server.string(), "sub", m).has_value()); // a directory
+        CHECK(c.meta_file(server.string(), "small", m).has_value() && m.size == 5 && m.permission == 0755);
+    }
 
     c.close();
     srv.join();

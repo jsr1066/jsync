@@ -306,6 +306,69 @@ int main()
         CHECK(!convertFromWire(kv, wr).has_value());
     }
 
+    // REQ-META / RSP-META.
+    {
+        const std::string H = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+        auto body = [](const std::vector<uint8_t>& w) { return std::string(w.begin() + 15, w.end()); };
+        auto kvs = [](const std::string& b)
+        {
+            KeyValues kv;
+            for (size_t pos = 0; pos < b.size();)
+            {
+                size_t e = b.find(FIELD_SEP, pos);
+                std::string f = b.substr(pos, e - pos);
+                size_t eq = f.find('=');
+                kv[f.substr(0, eq)] = f.substr(eq + 1);
+                pos = e + 1;
+            }
+            return kv;
+        };
+        std::vector<uint8_t> w;
+
+        CHECK(convertToWire(MetaRequest{"/srv/data", "sub/a.txt"}, w).has_value());
+        CHECK(body(w) == "cmd=REQ-META\020directory=/srv/data\020file=sub/a.txt\020");
+        MetaRequest mq;
+        KeyValues kv = kvs(body(w));
+        CHECK(convertFromWire(kv, mq).has_value() && mq.directory == "/srv/data" && mq.rpath == "sub/a.txt");
+        kv.erase("directory");
+        CHECK(!convertFromWire(kv, mq).has_value());
+
+        MetaResponse m;
+        m.directory = "/srv/data"; m.rpath = "sub/a.txt"; m.hash = H;
+        m.mtime = 1700000000; m.permission = 0644; m.size = 1234;
+        CHECK(convertToWire(m, w).has_value());
+        CHECK(body(w) == "cmd=RSP-META\020directory=/srv/data\020file=sub/a.txt\020hash=" + H
+                         + "\020mtime=1700000000\020permission=420\020size=1234\020status=complete\020");
+        MetaResponse m2;
+        kv = kvs(body(w));
+        CHECK(convertFromWire(kv, m2).has_value());
+        CHECK(m2.status == "complete" && m2.hash == H && m2.mtime == 1700000000 && m2.permission == 0644
+              && m2.size == 1234 && m2.rpath == "sub/a.txt" && m2.directory == "/srv/data");
+        for (const char* key : {"directory", "file", "hash", "mtime", "permission", "size", "status"})
+        {
+            KeyValues missing = kv;
+            missing.erase(key);
+            CHECK(!convertFromWire(missing, m2).has_value());
+        }
+        for (auto bad : {std::pair<const char*, const char*>{"hash", "xyz"}, {"size", "-1"}, {"status", "maybe"}})
+        {
+            KeyValues b = kv;
+            b[bad.first] = bad.second;
+            CHECK(!convertFromWire(b, m2).has_value());
+        }
+
+        // Failure: only the names, status and text go on the wire.
+        MetaResponse f;
+        f.directory = "/srv/data"; f.rpath = "gone"; f.status = "fail"; f.text = "no such file"; f.hash = H;
+        CHECK(convertToWire(f, w).has_value());
+        CHECK(body(w) == "cmd=RSP-META\020directory=/srv/data\020file=gone\020status=fail\020text=no such file\020");
+        CHECK(convertFromWire(kvs(body(w)), m2).has_value());
+        CHECK(m2.status == "fail" && m2.text == "no such file" && m2.hash.empty() && m2.size == 0);
+
+        f.status = "bogus";
+        CHECK(!convertToWire(f, w).has_value());
+    }
+
     // Delimiters in values are rejected.
     ScanInfo bad = info;
     bad.rpath = std::string("a") + FIELD_SEP + "b";

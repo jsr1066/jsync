@@ -95,17 +95,17 @@ structs.h: MetaRequest
 ## response
 structs.h: MetaResponse
 
-| kv                     | Notes                                   |     |
-| ---------------------- | --------------------------------------- | --- |
-| cmd=RSP-META           | Mandatory                               |     |
-| directory=\<path\>     | Mandatory                               |     |
-| file=\<relative-path\> | Mandatory                               |     |
-| hash=\<hash\>.         | Mandatory on success, optional on error |     |
-| mtime=\<mtime\>        | Mandatory                               |     |
-| permissions=\<perm\>   | Mandatory                               |     |
-| size=\<size\>          | Mandatory                               |     |
-| status=complete\|fail  | Mandatory                               |     |
-| text="text"            | Optional, text if error                 |     |
+| kv                     | Notes                           |
+| ---------------------- | ------------------------------- |
+| cmd=RSP-META           | Mandatory                       |
+| directory=\<path\>     | Mandatory                       |
+| file=\<relative-path\> | Mandatory                       |
+| hash=\<hash\>          | Mandatory if status\=\=complete |
+| mtime=\<mtime\>        | Mandatory if status\=\=complete |
+| permission=\<perm\>    | Mandatory if status\=\=complete |
+| size=\<size\>          | Mandatory if status\=\=complete |
+| status=complete\|fail  | Mandatory                       |
+| text=\<text\>          | Optional, text if error         |
 # Read file
 The read request is only sent from client to server. 
 This is a request to transfer a file from the server to the client

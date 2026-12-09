@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <regex>
 #include <vector>
 
@@ -256,6 +257,38 @@ namespace jsync_ns
             context.hash = done.hex_digest();
         }
         return filled > 0;
+    }
+
+    ExpectBool FileOps::meta(const std::string& directory, const std::string& rpath, MetaResponse& out)
+    {
+        spdlog::info("meta: directory={} rpath={}", directory, rpath);
+
+        auto ctx = ropen(directory, rpath);
+        if (!ctx)
+        {
+            return std::unexpected(ctx.error()); // already logged by ropen
+        }
+        // Hash through the same descriptor so size, mtime, permission and hash
+        // all describe the same file.
+        auto chunk = std::make_unique<Chunk>();
+        do
+        {
+            if (auto more = read(*ctx, *chunk); !more)
+            {
+                return more;
+            }
+        } while (!chunk->last);
+        if (ctx->bytes_done != ctx->total_size)
+        {
+            return fail("meta", Error{rpath + " changed while it was being hashed", EIO, ErrorKind::Errno});
+        }
+        out.directory = directory;
+        out.rpath = rpath;
+        out.hash = ctx->hash;
+        out.mtime = ctx->mtime;
+        out.permission = ctx->permission;
+        out.size = ctx->total_size;
+        return true;
     }
 
     ExpectIOContext FileOps::wopen(const std::string& directory, const std::string& rpath,
