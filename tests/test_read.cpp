@@ -61,10 +61,11 @@ static bool read_all(FileOps& cmd, const std::string& dir, const std::string& rp
         if (!*more)
         {
             CHECK(chunk->chunk_size == 0);
-            // The EOF chunk repeats the hash reported by the last data chunk.
-            CHECK(!chunk->hash.empty());
-            CHECK(hash.empty() || hash == chunk->hash);
-            hash = chunk->hash;
+            // The EOF chunk is also marked last, and the hash is unchanged.
+            CHECK(chunk->last);
+            CHECK(!ctx->hash.empty());
+            CHECK(hash.empty() || hash == ctx->hash);
+            hash = ctx->hash;
             return true;
         }
         CHECK(chunk->rpath == rpath);
@@ -74,11 +75,12 @@ static bool read_all(FileOps& cmd, const std::string& dir, const std::string& rp
         CHECK(chunk->permission == static_cast<int>(st.st_mode & 07777));
         out.append(chunk->bytes, chunk->chunk_size);
         chunks++;
-        // The hash is only reported on the chunk that completes the file.
-        CHECK(chunk->hash.empty() == (out.size() < total));
-        if (!chunk->hash.empty())
+        // Only the chunk that completes the file is last; the hash is set then.
+        CHECK(chunk->last == (out.size() >= total));
+        CHECK(ctx->hash.empty() == !chunk->last);
+        if (chunk->last)
         {
-            hash = chunk->hash;
+            hash = ctx->hash;
         }
     }
 }
@@ -103,7 +105,7 @@ int main()
     std::string hash;
     std::string expected;
 
-    // chunk.hash must match FileOps::hash for the same file.
+    // The hash from ropen()/read() must match FileOps::hash for the same file.
     auto check_hash = [&](const char* rpath)
     {
         CHECK(cmd.hash(root.string(), rpath, expected).has_value());

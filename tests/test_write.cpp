@@ -95,6 +95,18 @@ int main()
         CHECK(fs::exists(root / ".empty.jsync.tmp"));
     }
 
+    // No expected hash (a READ receiver learns it from RSP-READ): the write
+    // completes unverified and the computed hash is left in context.hash.
+    {
+        std::string data = make_data(700);
+        auto ctx = cmd.wopen(dir, "nohash", data.size(), "", 1700000000, 0640);
+        CHECK(ctx.has_value());
+        auto r = write_all(cmd, *ctx, data, 300);
+        CHECK(r.has_value() && !*r);
+        CHECK(ctx->hash == sha_of(data));
+        CHECK(slurp(root / ".nohash.jsync.tmp") == data);
+    }
+
     // Hash mismatch removes the temp file.
     {
         std::string data = make_data(500);

@@ -274,17 +274,10 @@ namespace jsync_ns
                  append_kv(body, "chunk_size", std::to_string(chunk.chunk_size)),
                  append_kv(body, "mtime", std::to_string(static_cast<long long>(chunk.mtime))),
                  append_kv(body, "permission", std::to_string(chunk.permission)),
-                 append_kv(body, "status", "continue"),
+                 append_kv(body, "status", chunk.last ? "complete" : "continue"),
              })
         {
             if (!r)
-            {
-                return r;
-            }
-        }
-        if (!chunk.hash.empty())
-        {
-            if (auto r = append_kv(body, "hash", chunk.hash); !r)
             {
                 return r;
             }
@@ -532,19 +525,15 @@ namespace jsync_ns
         {
             return fail("DATA-CHUNK: " + err, EPROTO);
         }
-        if (optional(kv, "status") != "continue")
+        const std::string status = optional(kv, "status");
+        if (status != "continue" && status != "complete")
         {
-            return fail("DATA-CHUNK: bad status: " + optional(kv, "status"), EPROTO);
+            return fail("DATA-CHUNK: bad status: " + status, EPROTO);
         }
         if (chunk_size > MAX_CHUNK || chunk_size != data.size())
         {
             return fail("DATA-CHUNK: chunk_size " + std::to_string(chunk_size) + " does not match the "
                             + std::to_string(data.size()) + " bytes received", EPROTO);
-        }
-        const std::string hash = optional(kv, "hash");
-        if (!hash.empty() && !is_sha1_hex(hash))
-        {
-            return fail("DATA-CHUNK: bad hash: " + hash, EPROTO);
         }
         out.directory = *dir;
         out.rpath = *file;
@@ -552,7 +541,7 @@ namespace jsync_ns
         out.chunk_size = chunk_size;
         out.mtime = mtime;
         out.permission = permission;
-        out.hash = hash;
+        out.last = (status == "complete");
         std::copy(data.begin(), data.end(), out.bytes);
         return true;
     }

@@ -44,7 +44,8 @@ namespace jsync_ns
         ExpectBool receive(void* buf, size_t n);
 
         // Client side: copies server_dir/rpath to local_dir/rpath. Sends REQ-READ
-        // and writes the DATA-CHUNKs to a temp file; once RSP-READ confirms the
+        // and writes the DATA-CHUNKs (up to the one with status=complete) to a
+        // temp file; once RSP-READ confirms the
         // hash, mtime and permission it renames the file into place. A failure
         // reported by the server (RSP-READ status=fail) leaves the connection
         // usable; any other error means the stream is out of step and the
@@ -52,7 +53,8 @@ namespace jsync_ns
         ExpectBool read_file(const std::string& server_dir, const std::string& local_dir, const std::string& rpath);
 
         // Client side: copies local_dir/rpath to server_dir/rpath. Sends REQ-WRITE
-        // and the DATA-CHUNKs, then waits for RSP-WRITE. A failure reported by the
+        // and the DATA-CHUNKs (the last with status=complete), then waits for
+        // RSP-WRITE. A failure reported by the
         // server leaves the connection usable; a local read error part way through
         // does not (the server is left waiting for data).
         ExpectBool write_file(const std::string& local_dir, const std::string& server_dir, const std::string& rpath);
@@ -64,7 +66,8 @@ namespace jsync_ns
         ExpectBool handle_read(const std::map<std::string, std::string>& kv);
 
         // Server side: answers a REQ-WRITE by receiving its DATA-CHUNKs (reading
-        // them from the stream), then replies RSP-WRITE. If the file cannot be
+        // them from the stream up to the one with status=complete), then
+        // replies RSP-WRITE. If the file cannot be
         // written the chunks are still consumed so the stream stays in step, and
         // RSP-WRITE status=fail is sent. An error is returned only if the
         // connection fails or the request is too malformed to know how much data follows.

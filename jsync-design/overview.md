@@ -33,21 +33,49 @@ The client process manages the database and sends request/response messages to t
 | SQLite transaction    | Commits the new archive state              |
 |                       |                                            |
 # Command line args
+
+**Create Database**
 ```
 jsync create <path-to-database> <ssh-connect>
 Create the SQLite database. No files are populated until the sync.
 ssh-connect: The ssh user@host string for connection
 ```
+
+**Add files and directories**
 ```
 jsync add <path-to-database> <local-path> <remote-path>
 Add a file or directory for syncing.
 local-path and remote-path are full pathnames and may be a file or a directory.
 ```
+
+**Sync Files**
 ```
-jsync sync <path-to-database> [--dry-run]
+jsync sync <path-to-database> [--dry-run][--file=<output>]
 sync the files.
+--dry-run: Perform comparison but do not sync any files
+--file   : Write output to a file.
 ```
 
+**Show excludes**
+```
+jsync show-excludes <path-to-database>
+Show all excludes
+```
+
+**Add excludes**
+```
+jsync add-exclude <path-to-database> <client-path> <regex>
+Add an exclude
+```
+
+**Start the remote server**
+```
+jsync server --port=<port>
+Start the jsync server.
+This is invoked by the 'sync' command
+```
+
+**Sync status**
 ```
 jsync status <path-to-database> [--changes]
    Status of the archive
@@ -65,15 +93,3 @@ if --changes is used:
 	num files deleted locally
 ```
 
-```
-jsync exclude <path-to-database> --show
---show: Display all excludes
-
-jsync add-exclude <path-to-database> <local-path-to-exclude> <remote-path-to-exclude>
-```
-
-```
-jsync server --port=<port>
-Start the jsync server.
-This is invoked by the 'sync' command
-```

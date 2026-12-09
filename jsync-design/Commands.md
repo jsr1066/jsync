@@ -49,12 +49,18 @@ Listing of all defined keys
 # SCAN
 The scan request is only ever sent from client to server
 ## request
-| kv             | Notes               |
-| -------------- | ------------------- |
-| cmd=REQ-SCAN   | Mandatory           |
-| directory=path | Mandatory           |
-| exclude=regex\<0x1f\>\[regex\...]  | Optional            |
+struct.h: ScanRequest
+Note: on the wire the exclude regexes are sent as a single `excludes` key, joined by 0x1f.
+
+| kv                                | Notes     |
+| --------------------------------- | --------- |
+| cmd=REQ-SCAN                      | Mandatory |
+| directory=rpath                   | Mandatory |
+| exclude=regex\<0x1f\>\[regex\...] | Optional  |
 ## data
+DATA-SCAN repeats for each file. The REQ-SCAN is terminated by the RSP-SCAN below. 
+struct.h: ScanInfo
+
 | kv                     | Notes     |
 | ---------------------- | --------- |
 | cmd=DATA-SCAN          | Mandatory |
@@ -64,19 +70,21 @@ The scan request is only ever sent from client to server
 | permission=\<perm\>    | Mandatory |
 | status=continue        | Mandatory |
 
-DATA-SCAN repeats for each file. The REQ-SCAN is terminated by the RSP-SCAN below. Note: on the wire the exclude regexes are sent as a single `excludes` key, joined by 0x1f.
 
 ## response
 RSP_SCAN indicates termination of scan data.
+struct.h: ScanResponse
 
 | kv                    | Notes                        |
 | --------------------- | ---------------------------- |
 | cmd=RSP-SCAN          | Mandatory                    |
 | status=complete\|fail | Mandatory                    |
 | text=\<text\>         | Error text if status\=\=fail |
+
 # META
-The hash request is only sent from client to server
+The file meta request is only sent from client to server
 ## request
+structs.h: MetaRequest
 
 | kv                     | Notes     |     |
 | ---------------------- | --------- | --- |
@@ -85,6 +93,7 @@ The hash request is only sent from client to server
 | file=\<relative-path\> | Mandatory |     |
 
 ## response
+structs.h: MetaResponse
 
 | kv                     | Notes                                   |     |
 | ---------------------- | --------------------------------------- | --- |
@@ -102,6 +111,8 @@ The read request is only sent from client to server.
 This is a request to transfer a file from the server to the client
 
 ## request
+structs.h: ReadRequest
+
 | kv                    | Notes                   |
 | --------------------- | ----------------------- |
 | cmd=REQ-READ          | Mandatory               |
@@ -110,6 +121,7 @@ This is a request to transfer a file from the server to the client
 
 ## data
 The server will sent these messages repeatedly until all data has been sent
+structs.h: Chunck
 
 | kv                     | Notes     |
 | ---------------------- | --------- |
@@ -120,26 +132,30 @@ The server will sent these messages repeatedly until all data has been sent
 | chunk_size=\<size\>    | Mandatory |
 | mtime=\<mtime\>        | Mandatory. Same on every chunk; lets the receiver open the file on the first one |
 | permission=\<perm\>    | Mandatory. As mtime |
-| hash=\<hash\>          | Only on the final chunk, the one that completes the file |
-| status=continue        | Mandatory |
-Chunk data immediatly follows this message. An empty file is sent as one chunk with chunk_size=0 (carrying the hash); otherwise no empty chunk is sent.
+| status=continue        | Mandatory | Last chunk has status "complete"
+Chunk data immediatly follows this message. An empty file is sent as one chunk with chunk_size=0 and status="complete".
 
-## Response
-| kv                     | Notes     |
-| ---------------------- | --------- |
-| cmd=RSP-READ           | Mandatory |
-| directory=\<path\>     | Mandatory |
-| file=\<relative-path\> | Mandatory |
-| hash=\<hash\>          | Mandatory if status\=\=complete |
-| mtime=\<mtime\>        | Mandatory if status\=\=complete. Client applies it to the written file |
-| permission=\<perm\>    | Mandatory if status\=\=complete. Applied like mtime |
-| status=\<complete\|fail\>    | Mandatory |
-| test=\<text\>        | Optional, error text |
+## response
+The response for the REQ-READ
+structs.h: ReadResponse
+
+| kv                        | Notes                                                                  |
+| ------------------------- | ---------------------------------------------------------------------- |
+| cmd=RSP-READ              | Mandatory                                                              |
+| directory=\<path\>        | Mandatory                                                              |
+| file=\<relative-path\>    | Mandatory                                                              |
+| hash=\<hash\>             | Mandatory if status\=\=complete                                        |
+| mtime=\<mtime\>           | Mandatory if status\=\=complete. Client applies it to the written file |
+| permission=\<perm\>       | Mandatory if status\=\=complete. Applied like mtime                    |
+| status=\<complete\|fail\> | Mandatory                                                              |
+| text=\<text\>             | Optional, error text                                                   |
 
 # Write file
 The write file request is only sent from the client to the server.
 This is a request to transfer a file from the client to the server.
 ## request
+structs.h: WriteRequest
+
 |kv|Notes|
 |---|---|
 |cmd=REQ-WRITE|Mandatory|
@@ -152,8 +168,12 @@ This is a request to transfer a file from the client to the server.
 
 ## data
 See READ for the data chunk
+structs.h: Chunck
 
 ## response
+The response for REQ-WRITE
+structs.h: WriteResponse
+
 | kv                     | Notes     |
 | ---------------------- | --------- |
 | cmd=RSP-WRITE           | Mandatory |
@@ -165,6 +185,8 @@ See READ for the data chunk
 # Delete
 The delete request is only sent from the client to the server
 ## request
+structs.h: TBD
+
 |kv|Notes|
 |---|---|
 |cmd=REQ-DELETE|Mandatory|
@@ -172,12 +194,14 @@ The delete request is only sent from the client to the server
 |file=\<relative-path\>|Mandatory|
 
 ## response
-| kv                     | Notes     |
-| ---------------------- | --------- |
-| cmd=RSP-DELETE           | Mandatory |
-| directory=\<path\>     |          |
-| file=\<relative-path\> | Mandatory |
-| status=complete\|fail        | Mandatory |
-| text=\<text\>          |Optional, present on error
+structs.h: TBD
+
+| kv                     | Notes                      |
+| ---------------------- | -------------------------- |
+| cmd=RSP-DELETE         | Mandatory                  |
+| directory=\<path\>     |                            |
+| file=\<relative-path\> | Mandatory                  |
+| status=complete\|fail  | Mandatory                  |
+| text=\<text\>          | Optional, present on error |
 
 

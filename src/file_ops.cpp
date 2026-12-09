@@ -217,7 +217,7 @@ namespace jsync_ns
         chunk.mtime = context.mtime;
         chunk.permission = context.permission;
         chunk.chunk_size = 0;
-        chunk.hash.clear();
+        chunk.last = false;
 
         if (context.fd < 0)
         {
@@ -248,11 +248,12 @@ namespace jsync_ns
         chunk.chunk_size = filled;
         context.sha.update(chunk.bytes, filled);
         context.bytes_done += filled;
-        if (filled == 0 || context.bytes_done >= context.total_size)
+        chunk.last = (filled == 0 || context.bytes_done >= context.total_size);
+        if (chunk.last)
         {
             // hex_digest() finalizes, so use a copy in case read() is called again.
             Sha1 done = context.sha;
-            chunk.hash = done.hex_digest();
+            context.hash = done.hex_digest();
         }
         return filled > 0;
     }
@@ -333,7 +334,8 @@ namespace jsync_ns
 
         // Complete: verify before the caller may rename the temp file into place.
         const std::string actual = context.sha.hex_digest();
-        if (actual != context.expected_hash)
+        context.hash = actual;
+        if (!context.expected_hash.empty() && actual != context.expected_hash)
         {
             ::close(context.fd);
             context.fd = -1;

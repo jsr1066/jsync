@@ -2,7 +2,9 @@
 #include "peer.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -223,6 +225,85 @@ int main()
         CHECK(convertFromWire(qk, q2).has_value() && q2.excludes.empty());
         qk.erase("directory");
         CHECK(!convertFromWire(qk, q2).has_value());
+    }
+
+    // DATA-CHUNK: status=continue|complete <-> Chunk::last, no hash on the wire.
+    {
+        auto parse = [](const std::vector<uint8_t>& wire, KeyValues& kv, std::vector<uint8_t>& data)
+        {
+            std::string len(wire.begin() + 6, wire.begin() + 14);
+            size_t n = std::stoul(len);
+            std::string wb(wire.begin() + 15, wire.begin() + 15 + n);
+            kv.clear();
+            for (size_t pos = 0; pos < wb.size();)
+            {
+                size_t e = wb.find(FIELD_SEP, pos);
+                std::string f = wb.substr(pos, e - pos);
+                size_t eq = f.find('=');
+                kv[f.substr(0, eq)] = f.substr(eq + 1);
+                pos = e + 1;
+            }
+            data.assign(wire.begin() + 15 + n, wire.end());
+        };
+
+        auto c = std::make_unique<Chunk>();
+        c->directory = "/srv/data";
+        c->rpath = "sub/a.txt";
+        c->total_size = 10;
+        c->chunk_size = 4;
+        c->mtime = 1700000000;
+        c->permission = 0644;
+        std::copy_n("abcd", 4, c->bytes);
+
+        std::vector<uint8_t> wire, data;
+        KeyValues kv;
+        CHECK(convertToWire(*c, wire).has_value());
+        std::string ws(wire.begin(), wire.end());
+        CHECK(ws.substr(15) == "cmd=DATA-CHUNK\020directory=/srv/data\020file=sub/a.txt\020total_size=10\020chunk_size=4"
+                               "\020mtime=1700000000\020permission=420\020status=continue\020abcd");
+        parse(wire, kv, data);
+        CHECK(kv.count("hash") == 0);
+        auto c2 = std::make_unique<Chunk>();
+        c2->last = true;
+        CHECK(convertFromWire(kv, data, *c2).has_value());
+        CHECK(!c2->last && c2->rpath == "sub/a.txt" && c2->total_size == 10 && c2->chunk_size == 4
+              && c2->mtime == 1700000000 && c2->permission == 0644 && std::string(c2->bytes, 4) == "abcd");
+
+        c->last = true;
+        CHECK(convertToWire(*c, wire).has_value());
+        parse(wire, kv, data);
+        CHECK(kv["status"] == "complete");
+        CHECK(convertFromWire(kv, data, *c2).has_value() && c2->last);
+
+        // Bad status, missing status, and a chunk_size that doesn't match the data.
+        kv["status"] = "fail";
+        CHECK(!convertFromWire(kv, data, *c2).has_value());
+        kv.erase("status");
+        CHECK(!convertFromWire(kv, data, *c2).has_value());
+        kv["status"] = "continue";
+        data.pop_back();
+        CHECK(!convertFromWire(kv, data, *c2).has_value());
+
+        // REQ-READ round trip.
+        CHECK(convertToWire(ReadRequest{"/srv/data", "x/y"}, wire).has_value());
+        parse(wire, kv, data);
+        CHECK(kv["cmd"] == "REQ-READ");
+        ReadRequest rr;
+        CHECK(convertFromWire(kv, rr).has_value() && rr.directory == "/srv/data" && rr.rpath == "x/y");
+        kv.erase("file");
+        CHECK(!convertFromWire(kv, rr).has_value());
+
+        // RSP-WRITE round trip, ok and fail.
+        CHECK(convertToWire(WriteResponse{"/srv/data", "x/y", true, ""}, wire).has_value());
+        parse(wire, kv, data);
+        CHECK(kv["cmd"] == "RSP-WRITE" && kv["status"] == "complete" && kv.count("text") == 0);
+        WriteResponse wr;
+        CHECK(convertFromWire(kv, wr).has_value() && wr.ok && wr.rpath == "x/y");
+        CHECK(convertToWire(WriteResponse{"/srv/data", "x/y", false, "disk full"}, wire).has_value());
+        parse(wire, kv, data);
+        CHECK(convertFromWire(kv, wr).has_value() && !wr.ok && wr.text == "disk full");
+        kv.erase("status");
+        CHECK(!convertFromWire(kv, wr).has_value());
     }
 
     // Delimiters in values are rejected.

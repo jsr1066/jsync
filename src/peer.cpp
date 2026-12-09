@@ -497,7 +497,8 @@ namespace jsync_ns
         FileOps ops;
         std::optional<IOContext> ctx;
         auto chunk = std::make_unique<Chunk>();
-        bool done = false; // the whole file has been written to the temp file
+        bool done = false;       // the last chunk has been received
+        bool short_file = false; // ...but before total_size bytes arrived
 
         for (;;)
         {
@@ -529,7 +530,7 @@ namespace jsync_ns
                 }
                 if (!ctx)
                 {
-                    // The hash is not known until the final chunk.
+                    // The hash is not known until RSP-READ; it is checked there.
                     auto opened = ops.wopen(local_dir, rpath, chunk->total_size, "", chunk->mtime, chunk->permission);
                     if (!opened)
                     {
@@ -543,22 +544,21 @@ namespace jsync_ns
                     return fail(NAME, "total_size of " + rpath + " changed during transfer", EPROTO);
                 }
 
-                if (!chunk->hash.empty())
-                {
-                    ctx->expected_hash = chunk->hash;
-                }
-                else if (ctx->bytes_done + chunk->chunk_size == ctx->total_size)
-                {
-                    discard(ctx);
-                    return fail(NAME, "final chunk of " + rpath + " has no hash", EPROTO);
-                }
                 auto more = ops.write(*ctx, *chunk);
                 if (!more)
                 {
                     discard(ctx);
                     return more;
                 }
-                done = !*more;
+                if (!*more && !chunk->last)
+                {
+                    discard(ctx);
+                    return fail(NAME, "more data than total_size for " + rpath, EPROTO);
+                }
+                // A last chunk before total_size means the file shrank on the
+                // server; it then answers RSP-READ status=fail, read below.
+                short_file = chunk->last && *more;
+                done = chunk->last;
                 continue;
             }
 
@@ -579,7 +579,7 @@ namespace jsync_ns
                 discard(ctx);
                 return fail(NAME, "server could not read " + rpath + ": " + rsp.text, EIO);
             }
-            if (!done || rsp.hash != ctx->expected_hash || rsp.mtime != ctx->mtime || rsp.permission != ctx->permission)
+            if (!done || short_file || rsp.hash != ctx->hash || rsp.mtime != ctx->mtime || rsp.permission != ctx->permission)
             {
                 discard(ctx);
                 return fail(NAME, "RSP-READ for " + rpath + " does not match the data received", EPROTO);
@@ -627,9 +627,10 @@ namespace jsync_ns
             {
                 return more;
             }
-            // An empty file is sent as a single empty chunk; otherwise the
-            // empty chunk at EOF is not needed, as the last data chunk is final.
-            if (chunk->chunk_size > 0 || ctx->total_size == 0)
+            // Every data chunk is sent, and so is the last one even if empty
+            // (it carries status=complete): an empty file is a single empty
+            // chunk, and a file that shrank ends with an empty last chunk.
+            if (chunk->chunk_size > 0 || chunk->last)
             {
                 chunk->directory = server_dir;
                 if (auto r = convertToWire(*chunk, wire); !r)
@@ -641,15 +642,14 @@ namespace jsync_ns
                     return r;
                 }
             }
-            if (!chunk->hash.empty())
+            if (chunk->last)
             {
                 break;
             }
         }
-        if (ctx->bytes_done != ctx->total_size)
-        {
-            return fail(NAME, rpath + " changed while it was being sent", EIO);
-        }
+        // If the file shrank, the server has still been sent a last chunk, so
+        // read its RSP-WRITE (a failure) to keep the stream in step.
+        const bool short_file = ctx->bytes_done != ctx->total_size;
 
         std::string command;
         std::map<std::string, std::string> kv;
@@ -666,6 +666,10 @@ namespace jsync_ns
         if (auto r = convertFromWire(kv, rsp); !r)
         {
             return r;
+        }
+        if (short_file)
+        {
+            return fail(NAME, rpath + " changed while it was being sent", EIO);
         }
         if (!rsp.ok)
         {
@@ -713,9 +717,8 @@ namespace jsync_ns
             {
                 return respond_fail(req.directory, req.rpath, more.error().err);
             }
-            // See write_file: an empty file is a single empty chunk, otherwise
-            // the last data chunk (the one carrying the hash) ends the file.
-            if (chunk->chunk_size > 0 || ctx->total_size == 0)
+            // See write_file: the last chunk (status=complete) is always sent.
+            if (chunk->chunk_size > 0 || chunk->last)
             {
                 chunk->directory = req.directory;
                 if (auto r = convertToWire(*chunk, wire); !r)
@@ -727,7 +730,7 @@ namespace jsync_ns
                     return r;
                 }
             }
-            if (!chunk->hash.empty())
+            if (chunk->last)
             {
                 break;
             }
@@ -740,7 +743,7 @@ namespace jsync_ns
         ReadResponse rsp;
         rsp.directory = req.directory;
         rsp.rpath = req.rpath;
-        rsp.hash = chunk->hash;
+        rsp.hash = ctx->hash;
         rsp.mtime = ctx->mtime;
         rsp.permission = ctx->permission;
         if (auto r = convertToWire(rsp, wire); !r)
@@ -824,8 +827,18 @@ namespace jsync_ns
                 }
             }
             received += chunk->chunk_size;
-        } while (received < req.total_size);
+            if (received > req.total_size)
+            {
+                discard(ctx);
+                return fail(NAME, "more data than total_size for " + req.rpath, EPROTO);
+            }
+        } while (!chunk->last);
 
+        if (error.empty() && received != req.total_size)
+        {
+            error = "short data for " + req.rpath + ": " + std::to_string(received) + " of "
+                    + std::to_string(req.total_size) + " bytes";
+        }
         if (error.empty())
         {
             if (auto r = ops.rename(req.directory, req.rpath); !r)

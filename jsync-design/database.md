@@ -2,7 +2,7 @@
 ## Settings
 Database-wide key/value settings.
 - ssh_connect: the ssh user@host string of the remote, set by `jsync create`. It does not change.
-- last_sync_time: The time of the last sync
+- last_sync_time: The time of the last sync. If the mtime of a client and server file are later then this value, it may indicate a conflict. This will fall to a hash comparison to verify.
 ```
 CREATE TABLE settings (
     key TEXT PRIMARY KEY,
@@ -50,7 +50,7 @@ CREATE TABLE files (
 
 ## Pending journal
 The pending journal records pending operations in case of crashes or errors.
-Entries are removed once the file has been transferred and the hash verified and ethe rename as succeded.
+Entries are removed once the file has been transferred and the hash verified and the rename has succeded.
 direction is 'push' (client to server) or 'pull' (server to client).
 
 ```
