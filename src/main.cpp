@@ -28,10 +28,89 @@ namespace
     void usage(const char* prog)
     {
         std::fprintf(stderr,
-                     "usage: %s [--server]\n"
+                     "usage: %s create <path-to-database> <ssh-connect>\n"
+                     "       %s info <path-to-database>\n"
+                     "       %s [--server]\n"
+                     "  create     create the SQLite database; ssh-connect is the remote user@host\n"
+                     "  info       show the settings and sync tables of the database\n"
                      "  --server   run as the server (stdin/stdout carry the protocol)\n"
                      "             without it, connect to %s as a client\n",
-                     prog, DEFAULT_HOST);
+                     prog, prog, prog, DEFAULT_HOST);
+    }
+
+    // jsync create <path-to-database> <ssh-connect>
+    int cmd_create(int argc, char** argv)
+    {
+        if (argc != 2)
+        {
+            std::fprintf(stderr, "usage: jsync create <path-to-database> <ssh-connect>\n");
+            return 2;
+        }
+        const std::string path = argv[0];
+        Database db;
+        if (auto r = db.create(path, argv[1]); !r)
+        {
+            std::fprintf(stderr, "jsync create: %s: %s\n", path.c_str(), r.error().err.c_str());
+            return 1;
+        }
+        std::printf("created database %s\n", path.c_str());
+        return 0;
+    }
+
+    // jsync info <path-to-database>
+    int cmd_info(int argc, char** argv)
+    {
+        if (argc != 1)
+        {
+            std::fprintf(stderr, "usage: jsync info <path-to-database>\n");
+            return 2;
+        }
+        const std::string path = argv[0];
+        Database db;
+        if (auto r = db.open(path); !r)
+        {
+            std::fprintf(stderr, "jsync info: %s: %s\n", path.c_str(), r.error().err.c_str());
+            return 1;
+        }
+        auto settings = db.settings();
+        if (!settings)
+        {
+            std::fprintf(stderr, "jsync info: %s: %s\n", path.c_str(), settings.error().err.c_str());
+            return 1;
+        }
+        auto items = db.sync_items();
+        if (!items)
+        {
+            std::fprintf(stderr, "jsync info: %s: %s\n", path.c_str(), items.error().err.c_str());
+            return 1;
+        }
+
+        std::printf("Settings:\n");
+        if (settings->empty())
+        {
+            std::printf("  (none)\n");
+        }
+        for (const auto& [key, value] : *settings)
+        {
+            std::printf("  %s = %s\n", key.c_str(), value.c_str());
+        }
+
+        std::printf("Sync:\n");
+        if (items->empty())
+        {
+            std::printf("  (none)\n");
+        }
+        for (const SyncItem& item : *items)
+        {
+            std::printf("  %s = %s  [%s]", item.client_path.c_str(), item.server_path.c_str(),
+                        item.directory ? "dir" : "file");
+            for (size_t i = 0; i < item.excludes.size(); ++i)
+            {
+                std::printf("%s%s", i == 0 ? "  excludes: " : ", ", item.excludes[i].c_str());
+            }
+            std::printf("\n");
+        }
+        return 0;
     }
 
     bool parse_args(int argc, char** argv, Options& opts)
@@ -358,6 +437,21 @@ namespace
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "create") == 0)
+    {
+        return cmd_create(argc - 2, argv + 2);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "info") == 0)
+    {
+        return cmd_info(argc - 2, argv + 2);
+    }
+    if (argc > 1 && argv[1][0] != '-')
+    {
+        std::fprintf(stderr, "unknown command: %s\n", argv[1]);
+        usage(argv[0]);
+        return 2;
+    }
+
     Options opts;
     if (!parse_args(argc, argv, opts))
     {

@@ -45,6 +45,9 @@ namespace jsync_ns
         // in the sync table.
         ExpectBool set_excludes(const std::string& client_path, const std::vector<std::string>& excludes);
 
+        // Returns every row of the settings table as (key, value), ordered by key.
+        ExpectSettings settings();
+
         // Returns every row of the sync table, ordered by client_path.
         ExpectSyncItems sync_items();
 

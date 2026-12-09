@@ -29,10 +29,25 @@ int main()
 
     Database db;
 
+    // settings() on a closed database fails.
+    CHECK(!db.settings());
+
     // add() on a closed database fails.
     CHECK(!db.add(file, "/srv/file.txt"));
 
     CHECK(db.create(db_path, "user@host"));
+
+    auto settings = db.settings();
+    CHECK(settings.has_value());
+    if (settings)
+    {
+        CHECK(settings->size() == 1);
+        if (settings->size() == 1)
+        {
+            CHECK((*settings)[0].first == "ssh_connect");
+            CHECK((*settings)[0].second == "user@host");
+        }
+    }
 
     CHECK(db.add(file, "/srv/file.txt"));
     CHECK(db.add(dir, "/srv/dir"));

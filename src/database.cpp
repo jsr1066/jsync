@@ -313,6 +313,29 @@ namespace jsync_ns
         }
     }
 
+    ExpectSettings Database::settings()
+    {
+        if (db_ == nullptr)
+            return std::unexpected(Error{"Cannot read settings table: database is not open", EINVAL, ErrorKind::Errno});
+
+        sqlite3_stmt* stmt = nullptr;
+        int rc = sqlite3_prepare_v2(db_, "SELECT key, value FROM settings ORDER BY key", -1, &stmt, nullptr);
+        std::vector<std::pair<std::string, std::string>> rows;
+        while (rc == SQLITE_OK && (rc = sqlite3_step(stmt)) == SQLITE_ROW)
+        {
+            rows.emplace_back(column_string(stmt, 0), column_string(stmt, 1));
+            rc = SQLITE_OK;
+        }
+        if (rc != SQLITE_DONE)
+        {
+            std::string msg = sqlite3_errmsg(db_);
+            sqlite3_finalize(stmt);
+            return std::unexpected(Error{"Cannot read settings table: " + msg, rc, ErrorKind::Sqlite});
+        }
+        sqlite3_finalize(stmt);
+        return rows;
+    }
+
     ExpectSyncItems Database::sync_items()
     {
         if (db_ == nullptr)

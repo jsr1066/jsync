@@ -93,3 +93,8 @@ if --changes is used:
 	num files deleted locally
 ```
 
+**Information**
+This will dump the various database tables for examining
+```
+jsync info <path-to-database>
+```

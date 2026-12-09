@@ -240,6 +240,7 @@ namespace jsync_ns
     using ExpectBool = std::expected<bool, Error>;
     using ExpectIOContext = std::expected<IOContext, Error>;
     using ExpectChunk = std::expected<Chunk, Error>;
+    using ExpectSettings = std::expected<std::vector<std::pair<std::string, std::string>>, Error>;
     using ExpectSyncItems = std::expected<std::vector<SyncItem>, Error>;
     using ExpectFileRecords = std::expected<std::vector<FileRecord>, Error>;
     using ExpectActions = std::expected<std::vector<Action>, Error>;
