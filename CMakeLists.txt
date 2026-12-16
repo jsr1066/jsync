@@ -16,6 +16,7 @@ add_library(jsync_core
     src/wire.cpp
     src/database.cpp
     src/scan.cpp
+    src/server.cpp
 )
 target_include_directories(jsync_core PUBLIC src)
 target_link_libraries(jsync_core PUBLIC spdlog::spdlog SQLite3::SQLite3)
