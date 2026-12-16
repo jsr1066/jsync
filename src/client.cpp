@@ -19,6 +19,17 @@ namespace jsync_ns
             }
             return p;
         }
+
+        // Appends ".sqlite" unless the name already ends with it.
+        std::string db_path(const std::string& name)
+        {
+            constexpr const char* ext = ".sqlite";
+            if (std::filesystem::path(name).extension() != ext)
+            {
+                return name + ext;
+            }
+            return name;
+        }
     }
 
     // jsync create <path-to-database> <ssh-connect>
@@ -29,7 +40,7 @@ namespace jsync_ns
             std::fprintf(stderr, "usage: jsync create <path-to-database> <ssh-connect>\n");
             return 2;
         }
-        const std::string path = argv[0];
+        const std::string path = db_path(argv[0]);
         Database db;
         if (auto r = db.create(path, argv[1]); !r)
         {
@@ -48,7 +59,7 @@ namespace jsync_ns
             std::fprintf(stderr, "usage: jsync comment <path-to-database> [\"comment\"]\n");
             return 2;
         }
-        const std::string path = argv[0];
+        const std::string path = db_path(argv[0]);
         Database db;
         if (auto r = db.open(path); !r)
         {
@@ -83,7 +94,7 @@ namespace jsync_ns
             std::fprintf(stderr, "usage: jsync add <path-to-database> <local-path> <remote-path>\n");
             return 2;
         }
-        const std::string path = argv[0];
+        const std::string path = db_path(argv[0]);
         const std::string local = strip_trailing_slash(argv[1]);
         const std::string remote = strip_trailing_slash(argv[2]);
         if (local.empty() || local[0] != '/' || remote.empty() || remote[0] != '/')
@@ -117,7 +128,7 @@ namespace jsync_ns
             std::fprintf(stderr, "usage: jsync info <path-to-database>\n");
             return 2;
         }
-        const std::string path = argv[0];
+        const std::string path = db_path(argv[0]);
         Database db;
         if (auto r = db.open(path); !r)
         {
