@@ -41,6 +41,12 @@ Create the SQLite database. No files are populated until the sync.
 ssh-connect: The ssh user@host string for connection
 ```
 
+**Set comment**
+```
+jsync comment <path-to-database> "comment"
+Set a comment describing the database
+If "comment" is not provided, show the comment
+```
 **Add files and directories**
 ```
 jsync add <path-to-database> <local-path> <remote-path>

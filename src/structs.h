@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <ctime>
 #include <expected>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -241,6 +242,7 @@ namespace jsync_ns
     using ExpectIOContext = std::expected<IOContext, Error>;
     using ExpectChunk = std::expected<Chunk, Error>;
     using ExpectSettings = std::expected<std::vector<std::pair<std::string, std::string>>, Error>;
+    using ExpectComment = std::expected<std::optional<std::string>, Error>;
     using ExpectSyncItems = std::expected<std::vector<SyncItem>, Error>;
     using ExpectFileRecords = std::expected<std::vector<FileRecord>, Error>;
     using ExpectActions = std::expected<std::vector<Action>, Error>;

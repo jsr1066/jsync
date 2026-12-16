@@ -32,6 +32,10 @@ int main()
     // settings() on a closed database fails.
     CHECK(!db.settings());
 
+    // comment() and set_comment() on a closed database fail.
+    CHECK(!db.comment());
+    CHECK(!db.set_comment("x"));
+
     // add() on a closed database fails.
     CHECK(!db.add(file, "/srv/file.txt"));
 
@@ -47,6 +51,20 @@ int main()
             CHECK((*settings)[0].first == "ssh_connect");
             CHECK((*settings)[0].second == "user@host");
         }
+    }
+
+    // No comment until one is set; setting it again replaces it.
+    {
+        auto c = db.comment();
+        CHECK(c.has_value() && !c->has_value());
+        CHECK(db.set_comment("my desc"));
+        c = db.comment();
+        CHECK(c.has_value() && *c == "my desc");
+        CHECK(db.set_comment("new desc"));
+        c = db.comment();
+        CHECK(c.has_value() && *c == "new desc");
+        auto s = db.settings();
+        CHECK(s.has_value() && s->size() == 2);
     }
 
     CHECK(db.add(file, "/srv/file.txt"));

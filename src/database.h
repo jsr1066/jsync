@@ -45,6 +45,13 @@ namespace jsync_ns
         // in the sync table.
         ExpectBool set_excludes(const std::string& client_path, const std::vector<std::string>& excludes);
 
+        // Stores comment, a description of the database, under the "comment"
+        // key of settings, replacing any previous comment.
+        ExpectBool set_comment(const std::string& comment);
+
+        // Returns the comment stored by set_comment(), or nullopt if none is set.
+        ExpectComment comment();
+
         // Returns every row of the settings table as (key, value), ordered by key.
         ExpectSettings settings();
 

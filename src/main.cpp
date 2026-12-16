@@ -29,15 +29,17 @@ namespace
     {
         std::fprintf(stderr,
                      "usage: %s create <path-to-database> <ssh-connect>\n"
+                     "       %s comment <path-to-database> [\"comment\"]\n"
                      "       %s add <path-to-database> <local-path> <remote-path>\n"
                      "       %s info <path-to-database>\n"
                      "       %s [--server]\n"
                      "  create     create the SQLite database; ssh-connect is the remote user@host\n"
+                     "  comment    set the comment describing the database, or show it\n"
                      "  add        add a file or directory (full pathnames) to be synced\n"
                      "  info       show the settings and sync tables of the database\n"
                      "  --server   run as the server (stdin/stdout carry the protocol)\n"
                      "             without it, connect to %s as a client\n",
-                     prog, prog, prog, prog, DEFAULT_HOST);
+                     prog, prog, prog, prog, prog, DEFAULT_HOST);
     }
 
     // jsync create <path-to-database> <ssh-connect>
@@ -56,6 +58,41 @@ namespace
             return 1;
         }
         std::printf("created database %s\n", path.c_str());
+        return 0;
+    }
+
+    // jsync comment <path-to-database> ["comment"]
+    int cmd_comment(int argc, char** argv)
+    {
+        if (argc != 1 && argc != 2)
+        {
+            std::fprintf(stderr, "usage: jsync comment <path-to-database> [\"comment\"]\n");
+            return 2;
+        }
+        const std::string path = argv[0];
+        Database db;
+        if (auto r = db.open(path); !r)
+        {
+            std::fprintf(stderr, "jsync comment: %s: %s\n", path.c_str(), r.error().err.c_str());
+            return 1;
+        }
+        if (argc == 2)
+        {
+            if (auto r = db.set_comment(argv[1]); !r)
+            {
+                std::fprintf(stderr, "jsync comment: %s: %s\n", path.c_str(), r.error().err.c_str());
+                return 1;
+            }
+            std::printf("set comment for %s\n", path.c_str());
+            return 0;
+        }
+        auto comment = db.comment();
+        if (!comment)
+        {
+            std::fprintf(stderr, "jsync comment: %s: %s\n", path.c_str(), comment.error().err.c_str());
+            return 1;
+        }
+        std::printf("%s\n", comment->has_value() ? (*comment)->c_str() : "(no comment)");
         return 0;
     }
 
@@ -486,6 +523,10 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "create") == 0)
     {
         return cmd_create(argc - 2, argv + 2);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "comment") == 0)
+    {
+        return cmd_comment(argc - 2, argv + 2);
     }
     if (argc > 1 && std::strcmp(argv[1], "add") == 0)
     {

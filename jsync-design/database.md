@@ -2,6 +2,7 @@
 ## Settings
 Database-wide key/value settings.
 - ssh_connect: the ssh user@host string of the remote, set by `jsync create`. It does not change.
+- comment: a free-text description of what this database syncs, set by `jsync comment`. It is absent until a comment is set; setting it again replaces it.
 - last_sync_time: The time of the last sync. If the mtime of a client and server file are later then this value, it may indicate a conflict. This will fall to a hash comparison to verify.
 ```
 CREATE TABLE settings (

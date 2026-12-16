@@ -336,6 +336,40 @@ namespace jsync_ns
         return rows;
     }
 
+    ExpectBool Database::set_comment(const std::string& comment)
+    {
+        if (db_ == nullptr)
+            return std::unexpected(Error{"Cannot set comment: database is not open", EINVAL, ErrorKind::Errno});
+        return set_setting("comment", comment);
+    }
+
+    ExpectComment Database::comment()
+    {
+        if (db_ == nullptr)
+            return std::unexpected(Error{"Cannot read comment: database is not open", EINVAL, ErrorKind::Errno});
+
+        sqlite3_stmt* stmt = nullptr;
+        int rc = sqlite3_prepare_v2(db_, "SELECT value FROM settings WHERE key = 'comment'", -1, &stmt, nullptr);
+        std::optional<std::string> value;
+        if (rc == SQLITE_OK)
+        {
+            rc = sqlite3_step(stmt);
+            if (rc == SQLITE_ROW)
+            {
+                value = column_string(stmt, 0);
+                rc = SQLITE_DONE;
+            }
+        }
+        if (rc != SQLITE_DONE)
+        {
+            std::string msg = sqlite3_errmsg(db_);
+            sqlite3_finalize(stmt);
+            return std::unexpected(Error{"Cannot read comment: " + msg, rc, ErrorKind::Sqlite});
+        }
+        sqlite3_finalize(stmt);
+        return value;
+    }
+
     ExpectSyncItems Database::sync_items()
     {
         if (db_ == nullptr)
