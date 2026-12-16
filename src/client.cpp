@@ -20,10 +20,10 @@ namespace jsync_ns
             return p;
         }
 
-        // Appends ".sqlite" unless the name already ends with it.
+        // Appends ".sq3" unless the name already ends with it.
         std::string db_path(const std::string& name)
         {
-            constexpr const char* ext = ".sqlite";
+            constexpr const char* ext = ".sq3";
             if (std::filesystem::path(name).extension() != ext)
             {
                 return name + ext;
