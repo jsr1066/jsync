@@ -19,15 +19,19 @@ namespace
                      "usage: %s create <path-to-database> <ssh-connect>\n"
                      "       %s comment <path-to-database> [\"comment\"]\n"
                      "       %s add <path-to-database> <local-path> <remote-path>\n"
+                     "       %s add-exclude <path-to-database> <client-path> <regex>\n"
+                     "       %s show-excludes <path-to-database>\n"
                      "       %s info <path-to-database>\n"
                      "       %s --server\n"
                      "  create     create the SQLite database; ssh-connect is the remote user@host\n"
                      "  comment    set the comment describing the database, or show it\n"
                      "  add        add a file or directory (full pathnames) to be synced\n"
+                     "  add-exclude   add an exclude regex to a synced directory\n"
+                     "  show-excludes show all excludes\n"
                      "  info       show the settings and sync tables of the database\n"
                      "  --server   run as the server (stdin/stdout carry the protocol);\n"
                      "             spawned over ssh by the client\n",
-                     prog, prog, prog, prog, prog);
+                     prog, prog, prog, prog, prog, prog, prog);
     }
 
     bool parse_args(int argc, char** argv, Options& opts)
@@ -61,6 +65,14 @@ int main(int argc, char** argv)
     if (argc > 1 && std::strcmp(argv[1], "add") == 0)
     {
         return cmd_add(argc - 2, argv + 2);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "add-exclude") == 0)
+    {
+        return cmd_add_exclude(argc - 2, argv + 2);
+    }
+    if (argc > 1 && std::strcmp(argv[1], "show-excludes") == 0)
+    {
+        return cmd_show_excludes(argc - 2, argv + 2);
     }
     if (argc > 1 && std::strcmp(argv[1], "info") == 0)
     {

@@ -1,8 +1,10 @@
 #include "client.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "database.h"
 
@@ -117,6 +119,102 @@ namespace jsync_ns
         // Database::add has accepted it, so it is a directory or a regular file.
         std::printf("added %s %s = %s\n", std::filesystem::is_directory(local) ? "directory" : "file",
                     local.c_str(), remote.c_str());
+        return 0;
+    }
+
+    // jsync add-exclude <path-to-database> <client-path> <regex>
+    int cmd_add_exclude(int argc, char** argv)
+    {
+        if (argc != 3)
+        {
+            std::fprintf(stderr, "usage: jsync add-exclude <path-to-database> <client-path> <regex>\n");
+            return 2;
+        }
+        const std::string path = db_path(argv[0]);
+        const std::string client = strip_trailing_slash(argv[1]);
+        const std::string regex = argv[2];
+
+        Database db;
+        if (auto r = db.open(path); !r)
+        {
+            std::fprintf(stderr, "jsync add-exclude: %s: %s\n", path.c_str(), r.error().err.c_str());
+            return 1;
+        }
+        auto items = db.sync_items();
+        if (!items)
+        {
+            std::fprintf(stderr, "jsync add-exclude: %s: %s\n", path.c_str(), items.error().err.c_str());
+            return 1;
+        }
+        const SyncItem* found = nullptr;
+        for (const SyncItem& item : *items)
+        {
+            if (item.client_path == client)
+            {
+                found = &item;
+                break;
+            }
+        }
+        if (!found)
+        {
+            std::fprintf(stderr, "jsync add-exclude: %s is not in the sync table\n", client.c_str());
+            return 1;
+        }
+        std::vector<std::string> excludes = found->excludes;
+        if (std::find(excludes.begin(), excludes.end(), regex) != excludes.end())
+        {
+            std::printf("exclude %s already set for %s\n", regex.c_str(), client.c_str());
+            return 0;
+        }
+        excludes.push_back(regex);
+        if (auto r = db.set_excludes(client, excludes); !r)
+        {
+            std::fprintf(stderr, "jsync add-exclude: %s\n", r.error().err.c_str());
+            return 1;
+        }
+        std::printf("added exclude %s to %s\n", regex.c_str(), client.c_str());
+        return 0;
+    }
+
+    // jsync show-excludes <path-to-database>
+    int cmd_show_excludes(int argc, char** argv)
+    {
+        if (argc != 1)
+        {
+            std::fprintf(stderr, "usage: jsync show-excludes <path-to-database>\n");
+            return 2;
+        }
+        const std::string path = db_path(argv[0]);
+        Database db;
+        if (auto r = db.open(path); !r)
+        {
+            std::fprintf(stderr, "jsync show-excludes: %s: %s\n", path.c_str(), r.error().err.c_str());
+            return 1;
+        }
+        auto items = db.sync_items();
+        if (!items)
+        {
+            std::fprintf(stderr, "jsync show-excludes: %s: %s\n", path.c_str(), items.error().err.c_str());
+            return 1;
+        }
+        bool any = false;
+        for (const SyncItem& item : *items)
+        {
+            if (item.excludes.empty())
+            {
+                continue;
+            }
+            any = true;
+            std::printf("%s\n", item.client_path.c_str());
+            for (const std::string& rx : item.excludes)
+            {
+                std::printf("  %s\n", rx.c_str());
+            }
+        }
+        if (!any)
+        {
+            std::printf("(no excludes)\n");
+        }
         return 0;
     }
 

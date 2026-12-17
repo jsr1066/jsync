@@ -16,6 +16,12 @@ namespace jsync_ns
     // jsync add <path-to-database> <local-path> <remote-path>
     int cmd_add(int argc, char** argv);
 
+    // jsync add-exclude <path-to-database> <client-path> <regex>
+    int cmd_add_exclude(int argc, char** argv);
+
+    // jsync show-excludes <path-to-database>
+    int cmd_show_excludes(int argc, char** argv);
+
     // jsync info <path-to-database>
     int cmd_info(int argc, char** argv);
 }
