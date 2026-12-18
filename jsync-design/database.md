@@ -58,7 +58,7 @@ direction is 'push' (client to server) or 'pull' (server to client).
 CREATE TABLE pending_journal (
     id INTEGER PRIMARY KEY,
     client_path TEXT NOT NULL,
-    direction TEXT NOT NULL CHECK (direction IN ('push', 'pull')),
+    direction TEXT NOT NULL CHECK (direction IN ('push', 'pull', 'conflict')),
     expected_hash TEXT,
     status TEXT NOT NULL,
     created_at INTEGER
